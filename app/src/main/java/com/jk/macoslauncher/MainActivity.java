@@ -175,7 +175,7 @@ public class MainActivity extends Activity {
             try{
                 if(w==0) startActivity(new Intent(Settings.ACTION_SETTINGS));
                 else if(w==1) { if(Build.VERSION.SDK_INT>=29) startActivity(new Intent(Settings.Panel.ACTION_WIFI)); else startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS)); }
-                else if(w==2) { if(Build.VERSION.SDK_INT>=29) startActivity(new Intent(Settings.Panel.ACTION_BLUETOOTH)); else startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); }
+                else if(w==2) { startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); }
                 else if(w==3) startActivity(new Intent(Intent.ACTION_SET_WALLPAPER));
                 else {loadApps();showApps();}
             }catch(Exception e){Toast.makeText(this,"Thiết lập không được hỗ trợ trên firmware này.",Toast.LENGTH_SHORT).show();}
