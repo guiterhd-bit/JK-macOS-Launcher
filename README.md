@@ -1,8 +1,11 @@
-# JK macOS Launcher (prototype v0.2.0)
+# JK macOS Launcher (prototype v0.2.1)
 
 Android TV launcher prototype for Xiaomi TV. Build APK with GitHub Actions.
 
 ## Build
+
+Build toolchain: JDK 17, Gradle 8.7, Android Gradle Plugin 8.6.1, compileSdk 35, build-tools 35.0.0. The workflow discovers `sdkmanager` from the runner SDK and does not request the obsolete SDK package `tools`.
+
 1. Create a GitHub repository and upload the entire project.
 2. Push to `main` (or `master`) or run **Actions → Android CI → Run workflow**.
 3. Download artifact `JK-macOS-Launcher-debug`.
