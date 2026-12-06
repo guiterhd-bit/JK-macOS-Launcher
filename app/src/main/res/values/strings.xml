@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">JK macOS Launcher</string>
+    <string name="jkvoice_accessibility_description">Nhận diện khi JK Voice hiển thị để phối hợp giao diện launcher.</string>
+</resources>
