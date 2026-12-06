@@ -1,4 +1,4 @@
-# JK macOS Launcher (prototype v0.1.0)
+# JK macOS Launcher (prototype v0.2.0)
 
 Android TV launcher prototype for Xiaomi TV. Build APK with GitHub Actions.
 
@@ -11,7 +11,9 @@ Android TV launcher prototype for Xiaomi TV. Build APK with GitHub Actions.
 ## Current prototype
 - Android TV HOME / LEANBACK launcher entry point.
 - App dock populated from installed Leanback/Launcher apps.
-- Focus scale/lift effect.
+- macOS-style Dock magnification wave: focused icon scales up and lifts; nearby icons scale progressively according to their distance.
+- Smooth 190 ms focus animation and automatic horizontal scrolling to keep the selected app visible.
+- App labels brighten on focus; DPAD Left/Right moves the magnification across the Dock.
 - DPAD Up switches to demo channel cards; DPAD Down returns to apps.
 - Long OK on a dock app opens management actions (hide from dock / app info).
 - Menu provides Xiaomi Settings, Wi-Fi panel, Bluetooth panel, wallpaper picker.

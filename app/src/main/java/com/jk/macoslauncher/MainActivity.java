@@ -48,7 +48,8 @@ public class MainActivity extends Activity {
         root.addView(top);
         TextView info=text("THỜI TIẾT  •  CONTACT",14); info.setAlpha(.78f);
         root.addView(info,new LinearLayout.LayoutParams(-1,42));
-        content=new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setGravity(Gravity.CENTER);
+        content=new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setGravity(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+        content.setClipChildren(false); content.setClipToPadding(false);
         root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
         TextView hint=text("↑ KÊNH TRUYỀN HÌNH     •     ↓ ỨNG DỤNG",13); hint.setAlpha(.65f);
         root.addView(hint,new LinearLayout.LayoutParams(-1,34));
@@ -71,23 +72,74 @@ public class MainActivity extends Activity {
     }
     private void showApps(){
         channelPage=false; content.removeAllViews();
-        TextView title=text("ỨNG DỤNG",20); title.setTypeface(null,Typeface.BOLD);
-        content.addView(title,new LinearLayout.LayoutParams(-1,48));
-        HorizontalScrollView hsv=new HorizontalScrollView(this); hsv.setHorizontalScrollBarEnabled(false);
-        dock=new LinearLayout(this); dock.setGravity(Gravity.CENTER); dock.setPadding(18,14,18,14); dock.setBackground(panel(0x663C5270,34));
+        TextView title=text("ỨNG DỤNG",18); title.setTypeface(null,Typeface.BOLD); title.setAlpha(.82f);
+        content.addView(title,new LinearLayout.LayoutParams(-1,44));
+        View spacer=new View(this);
+        content.addView(spacer,new LinearLayout.LayoutParams(1,0,1f));
+
+        HorizontalScrollView hsv=new HorizontalScrollView(this);
+        hsv.setHorizontalScrollBarEnabled(false); hsv.setFillViewport(false);
+        hsv.setClipChildren(false); hsv.setClipToPadding(false); hsv.setFocusable(false);
+        dock=new LinearLayout(this); dock.setOrientation(LinearLayout.HORIZONTAL);
+        dock.setGravity(Gravity.CENTER_VERTICAL); dock.setPadding(20,22,20,18);
+        dock.setClipChildren(false); dock.setClipToPadding(false);
+        dock.setBackground(panel(0x663C5270,34));
         for(AppEntry a:apps){
-            LinearLayout item=new LinearLayout(this); item.setOrientation(LinearLayout.VERTICAL); item.setGravity(Gravity.CENTER); item.setFocusable(true); item.setPadding(12,8,12,8);
-            ImageView iv=new ImageView(this); iv.setImageDrawable(a.icon); item.addView(iv,new LinearLayout.LayoutParams(58,58));
-            TextView label=text(a.label,11); label.setMaxWidth(90); item.addView(label);
-            item.setOnFocusChangeListener((v,f)->{v.animate().scaleX(f?1.22f:1f).scaleY(f?1.22f:1f).translationY(f?-12:0).setDuration(150).start();});
+            LinearLayout item=new LinearLayout(this); item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER); item.setFocusable(true); item.setFocusableInTouchMode(false);
+            item.setPadding(8,5,8,5); item.setClipChildren(false); item.setClipToPadding(false);
+            ImageView iv=new ImageView(this); iv.setImageDrawable(a.icon);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            item.addView(iv,new LinearLayout.LayoutParams(60,60));
+            TextView label=text(a.label,10); label.setSingleLine(true); label.setMaxWidth(90);
+            label.setAlpha(.62f); item.addView(label,new LinearLayout.LayoutParams(-2,22));
+            item.setTag(label);
+            item.setOnFocusChangeListener((v,focused)->{
+                updateDockMagnification();
+                if(focused){
+                    hsv.post(()->{
+                        int left=v.getLeft(), right=v.getRight();
+                        int target=left-(hsv.getWidth()-(right-left))/2;
+                        hsv.smoothScrollTo(Math.max(0,target),0);
+                    });
+                }
+            });
             item.setOnClickListener(v->launch(a.pkg));
             item.setOnLongClickListener(v->{manageApp(a);return true;});
-            dock.addView(item,new LinearLayout.LayoutParams(104,112));
+            dock.addView(item,new LinearLayout.LayoutParams(94,112));
         }
-        hsv.addView(dock); content.addView(hsv,new LinearLayout.LayoutParams(-1,150));
-        TextView note=text("Giữ OK trên ứng dụng để quản lý Dock",13); note.setAlpha(.7f);
-        content.addView(note);
+        hsv.addView(dock,new HorizontalScrollView.LayoutParams(-2,126));
+        content.addView(hsv,new LinearLayout.LayoutParams(-1,146));
+        TextView note=text("Di chuyển ◀ ▶ để chọn ứng dụng  •  Giữ OK để quản lý",12); note.setAlpha(.62f);
+        content.addView(note,new LinearLayout.LayoutParams(-1,28));
         if(dock.getChildCount()>0) dock.getChildAt(0).requestFocus();
+        updateDockMagnification();
+    }
+
+    // macOS-style magnification wave: the focused icon grows most, with a smooth falloff to its neighbors.
+    private void updateDockMagnification(){
+        if(dock==null) return;
+        int focused=-1;
+        for(int i=0;i<dock.getChildCount();i++) if(dock.getChildAt(i).hasFocus()){focused=i;break;}
+        for(int i=0;i<dock.getChildCount();i++){
+            View item=dock.getChildAt(i);
+            float distance=focused<0?99f:Math.abs(i-focused);
+            float scale;
+            if(distance==0f) scale=1.58f;
+            else if(distance==1f) scale=1.30f;
+            else if(distance==2f) scale=1.12f;
+            else if(distance==3f) scale=1.04f;
+            else scale=1.0f;
+            float lift=(scale-1f)*34f;
+            item.animate().scaleX(scale).scaleY(scale).translationY(-lift)
+                .setDuration(190).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+            Object tag=item.getTag();
+            if(tag instanceof TextView){
+                TextView label=(TextView)tag;
+                label.animate().alpha(i==focused?1f:.55f).setDuration(150).start();
+            }
+            item.setElevation(i==focused?18f:(distance<=2?8f:2f));
+        }
     }
     private void showChannels(){
         channelPage=true; content.removeAllViews();
@@ -134,7 +186,7 @@ public class MainActivity extends Activity {
         if(key==KeyEvent.KEYCODE_DPAD_DOWN && channelPage){showApps();return true;}
         if(key==KeyEvent.KEYCODE_MENU){toggleMenu();return true;}
         if(key==KeyEvent.KEYCODE_DPAD_CENTER||key==KeyEvent.KEYCODE_ENTER){
-            if(e.getRepeatCount()==0){getWindow().getDecorView().setOnLongClickListener(v->{toggleMenu();return true;});}
+            if(e.getRepeatCount()==0) e.startTracking();
         }
         return super.onKeyDown(key,e);
     }
