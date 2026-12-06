@@ -6,199 +6,318 @@ import android.content.*;
 import android.content.pm.*;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.*;
 import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
+import android.net.Uri;
 import java.util.*;
 
 public class MainActivity extends Activity {
-    private final String JK_PACKAGE = "com.iptv.jktivi";
-    private LinearLayout root, content, dock;
-    private boolean channelPage = false, menuOpen = false;
+    private static final String JK_PACKAGE = "com.iptv.jktivi";
+    private FrameLayout root;
+    private LinearLayout content, dock;
+    private HorizontalScrollView dockScroll;
+    private boolean channelPage = false;
     private SharedPreferences prefs;
     private final ArrayList<AppEntry> apps = new ArrayList<>();
-    private final String[] demoChannels = {"VTV1","VTV2","VTV3","VTV4","VTV5","VTV Cần Thơ","HTV7","HTV9"};
+    private final String[] channelNames = {"ANTV","QPVN","VTV1","VTV2","VTV3","VTV4","VTV5","VTV6","VTV7","VTV8","VTV9","VTV10"};
+    private final String[] channelDrawables = {"antv","qpvn","vtv1","vtv2","vtv3","vtv4","vtv5","vtv6","vtv7","vtv8","vtv9","vtv10"};
+
     private static class AppEntry {
-        String label, pkg; android.graphics.drawable.Drawable icon;
-        AppEntry(String l,String p,android.graphics.drawable.Drawable i){label=l;pkg=p;icon=i;}
+        String label, pkg;
+        android.graphics.drawable.Drawable icon;
+        AppEntry(String l, String p, android.graphics.drawable.Drawable i) { label=l; pkg=p; icon=i; }
     }
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
-        prefs=getSharedPreferences("launcher",MODE_PRIVATE);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-        buildShell(); loadApps(); showApps();
+        prefs = getSharedPreferences("launcher", MODE_PRIVATE);
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        buildShell();
+        loadApps();
+        showApps();
     }
-    private GradientDrawable panel(int color,int radius){
-        GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(radius); d.setStroke(1,0x55FFFFFF); return d;
+
+    private GradientDrawable glass(int alpha, int radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(Color.argb(alpha, 238, 245, 255));
+        d.setCornerRadius(radius);
+        d.setStroke(2, 0x66FFFFFF);
+        return d;
     }
-    private TextView text(String s,int size){
-        TextView t=new TextView(this); t.setText(s); t.setTextColor(Color.WHITE); t.setTextSize(size); t.setGravity(Gravity.CENTER); return t;
-    }
-    private void buildShell(){
-        root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(34,20,34,20);
-        root.setBackgroundResource(com.jk.macoslauncher.R.drawable.bg_gradient);
+
+    private void buildShell() {
+        root = new FrameLayout(this);
+        try {
+            int id = getResources().getIdentifier("default_wallpaper", "drawable", getPackageName());
+            if (id != 0) root.setBackground(new BitmapDrawable(getResources(), getResources().openRawResource(id)));
+        } catch (Exception ignored) {}
+        // drawable-nodpi is resolved as a drawable resource; use the resource drawable directly.
+        int wallpaper = getResources().getIdentifier("default_wallpaper", "drawable", getPackageName());
+        if (wallpaper != 0) root.setBackgroundResource(wallpaper);
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER);
+        content.setClipChildren(false);
+        content.setClipToPadding(false);
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(-1, -1);
+        cp.gravity = Gravity.CENTER;
+        root.addView(content, cp);
+
+        ImageButton menu = new ImageButton(this);
+        menu.setImageResource(android.R.drawable.ic_menu_more);
+        menu.setColorFilter(Color.WHITE);
+        menu.setBackground(glass(105, 50));
+        menu.setScaleType(ImageView.ScaleType.CENTER);
+        menu.setFocusable(true);
+        FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(58, 58, Gravity.TOP | Gravity.RIGHT);
+        mp.setMargins(0, 22, 28, 0);
+        root.addView(menu, mp);
+        menu.setOnClickListener(v -> showMacMenu());
         setContentView(root);
-        LinearLayout top=new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView brand=text("  JK",22); brand.setTypeface(null,Typeface.BOLD);
-        top.addView(brand,new LinearLayout.LayoutParams(0,58,1));
-        TextView menu=text("☰",26); menu.setFocusable(true); menu.setBackground(panel(0x553A5274,24));
-        top.addView(menu,new LinearLayout.LayoutParams(64,52)); menu.setOnClickListener(v->toggleMenu());
-        root.addView(top);
-        TextView info=text("THỜI TIẾT  •  CONTACT",14); info.setAlpha(.78f);
-        root.addView(info,new LinearLayout.LayoutParams(-1,42));
-        content=new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setGravity(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
-        content.setClipChildren(false); content.setClipToPadding(false);
-        root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
-        TextView hint=text("↑ KÊNH TRUYỀN HÌNH     •     ↓ ỨNG DỤNG",13); hint.setAlpha(.65f);
-        root.addView(hint,new LinearLayout.LayoutParams(-1,34));
     }
-    private void loadApps(){
+
+    private void loadApps() {
         apps.clear();
-        PackageManager pm=getPackageManager();
-        Intent q=new Intent(Intent.ACTION_MAIN); q.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
-        List<ResolveInfo> list=pm.queryIntentActivities(q,0);
-        if(list==null||list.isEmpty()){q.removeCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);q.addCategory(Intent.CATEGORY_LAUNCHER);list=pm.queryIntentActivities(q,0);}
-        HashSet<String> seen=new HashSet<>();
-        for(ResolveInfo r:list){
-            String pkg=r.activityInfo.packageName;
-            if(pkg.equals(getPackageName())||!seen.add(pkg)) continue;
-            String hidden=prefs.getString("hidden","");
-            if(hidden.contains("|"+pkg+"|")) continue;
-            apps.add(new AppEntry(r.loadLabel(pm).toString(),pkg,r.loadIcon(pm)));
+        PackageManager pm = getPackageManager();
+        Intent q = new Intent(Intent.ACTION_MAIN);
+        q.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
+        List<ResolveInfo> list = pm.queryIntentActivities(q, 0);
+        if (list == null || list.isEmpty()) {
+            q.removeCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
+            q.addCategory(Intent.CATEGORY_LAUNCHER);
+            list = pm.queryIntentActivities(q, 0);
         }
-        Collections.sort(apps,(a,b)->a.label.compareToIgnoreCase(b.label));
+        HashSet<String> seen = new HashSet<>();
+        String hidden = prefs.getString("hidden", "");
+        for (ResolveInfo r : list) {
+            String pkg = r.activityInfo.packageName;
+            if (pkg.equals(getPackageName()) || !seen.add(pkg) || hidden.contains("|" + pkg + "|")) continue;
+            apps.add(new AppEntry(r.loadLabel(pm).toString(), pkg, r.loadIcon(pm)));
+        }
+        Collections.sort(apps, (a,b) -> a.label.compareToIgnoreCase(b.label));
     }
-    private void showApps(){
-        channelPage=false; content.removeAllViews();
-        TextView title=text("ỨNG DỤNG",18); title.setTypeface(null,Typeface.BOLD); title.setAlpha(.82f);
-        content.addView(title,new LinearLayout.LayoutParams(-1,44));
-        View spacer=new View(this);
-        content.addView(spacer,new LinearLayout.LayoutParams(1,0,1f));
 
-        HorizontalScrollView hsv=new HorizontalScrollView(this);
-        hsv.setHorizontalScrollBarEnabled(false); hsv.setFillViewport(false);
-        hsv.setClipChildren(false); hsv.setClipToPadding(false); hsv.setFocusable(false);
-        dock=new LinearLayout(this); dock.setOrientation(LinearLayout.HORIZONTAL);
-        dock.setGravity(Gravity.CENTER_VERTICAL); dock.setPadding(20,22,20,18);
-        dock.setClipChildren(false); dock.setClipToPadding(false);
-        dock.setBackground(panel(0x663C5270,34));
-        for(AppEntry a:apps){
-            LinearLayout item=new LinearLayout(this); item.setOrientation(LinearLayout.VERTICAL);
-            item.setGravity(Gravity.CENTER); item.setFocusable(true); item.setFocusableInTouchMode(false);
-            item.setPadding(8,5,8,5); item.setClipChildren(false); item.setClipToPadding(false);
-            ImageView iv=new ImageView(this); iv.setImageDrawable(a.icon);
-            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            item.addView(iv,new LinearLayout.LayoutParams(60,60));
-            TextView label=text(a.label,10); label.setSingleLine(true); label.setMaxWidth(90);
-            label.setAlpha(.62f); item.addView(label,new LinearLayout.LayoutParams(-2,22));
-            item.setTag(label);
-            item.setOnFocusChangeListener((v,focused)->{
-                updateDockMagnification();
-                if(focused){
-                    hsv.post(()->{
-                        int left=v.getLeft(), right=v.getRight();
-                        int target=left-(hsv.getWidth()-(right-left))/2;
-                        hsv.smoothScrollTo(Math.max(0,target),0);
-                    });
-                }
+    private void showApps() {
+        channelPage = false;
+        buildDock(false);
+    }
+
+    private void showChannels() {
+        channelPage = true;
+        buildDock(true);
+    }
+
+    private void buildDock(boolean channels) {
+        content.removeAllViews();
+        content.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        View flexible = new View(this);
+        content.addView(flexible, new LinearLayout.LayoutParams(1, 0, 1f));
+
+        dockScroll = new HorizontalScrollView(this);
+        dockScroll.setHorizontalScrollBarEnabled(false);
+        dockScroll.setFillViewport(true);
+        dockScroll.setClipChildren(false);
+        dockScroll.setClipToPadding(false);
+        dockScroll.setFocusable(false);
+
+        dock = new LinearLayout(this);
+        dock.setOrientation(LinearLayout.HORIZONTAL);
+        dock.setGravity(Gravity.CENTER);
+        dock.setPadding(24, 18, 24, 18);
+        dock.setClipChildren(false);
+        dock.setClipToPadding(false);
+        dock.setBackground(glass(112, 38));
+
+        if (channels) {
+            for (int i=0; i<channelNames.length; i++) addChannelItem(i);
+        } else {
+            for (AppEntry app : apps) addAppItem(app);
+        }
+        dockScroll.addView(dock, new HorizontalScrollView.LayoutParams(-2, 112));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 124);
+        sp.setMargins(0, 0, 0, 30);
+        content.addView(dockScroll, sp);
+        if (dock.getChildCount() > 0) dock.getChildAt(0).requestFocus();
+        updateMagnification();
+    }
+
+    private void addAppItem(AppEntry app) {
+        FrameLayout item = new FrameLayout(this);
+        item.setFocusable(true);
+        item.setFocusableInTouchMode(false);
+        item.setClipChildren(false);
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(app.icon);
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(66,66,Gravity.CENTER);
+        item.addView(icon, ip);
+        item.setTag(icon);
+        item.setContentDescription(app.label);
+        item.setOnClickListener(v -> launch(app.pkg));
+        item.setOnLongClickListener(v -> { manageApp(app); return true; });
+        item.setOnFocusChangeListener((v, f) -> updateMagnification());
+        dock.addView(item, new LinearLayout.LayoutParams(88,88));
+    }
+
+    private void addChannelItem(int index) {
+        FrameLayout item = new FrameLayout(this);
+        item.setFocusable(true);
+        item.setFocusableInTouchMode(false);
+        ImageView logo = new ImageView(this);
+        int id = getResources().getIdentifier(channelDrawables[index], "drawable", getPackageName());
+        if (id != 0) logo.setImageResource(id);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        logo.setBackground(glass(75, 18));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(70,70,Gravity.CENTER);
+        lp.setMargins(5,5,5,5);
+        item.addView(logo, lp);
+        item.setTag(logo);
+        item.setContentDescription(channelNames[index]);
+        item.setOnClickListener(v -> openChannel(channelNames[index]));
+        item.setOnFocusChangeListener((v,f) -> updateMagnification());
+        dock.addView(item, new LinearLayout.LayoutParams(88,88));
+    }
+
+    private void updateMagnification() {
+        if (dock == null) return;
+        int focused = -1;
+        for (int i=0; i<dock.getChildCount(); i++) if (dock.getChildAt(i).hasFocus()) { focused=i; break; }
+        for (int i=0; i<dock.getChildCount(); i++) {
+            View item = dock.getChildAt(i);
+            float dist = focused < 0 ? 99 : Math.abs(i-focused);
+            float scale = dist==0 ? 1.48f : dist==1 ? 1.22f : dist==2 ? 1.08f : 1f;
+            item.animate().scaleX(scale).scaleY(scale).translationY(-(scale-1f)*22f)
+                .setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+            item.setElevation(dist==0 ? 24f : dist<=2 ? 10f : 2f);
+            if (dist==0 && dockScroll!=null) dockScroll.post(() -> {
+                int x = item.getLeft() - (dockScroll.getWidth()-item.getWidth())/2;
+                dockScroll.smoothScrollTo(Math.max(0,x),0);
             });
-            item.setOnClickListener(v->launch(a.pkg));
-            item.setOnLongClickListener(v->{manageApp(a);return true;});
-            dock.addView(item,new LinearLayout.LayoutParams(94,112));
         }
-        hsv.addView(dock,new HorizontalScrollView.LayoutParams(-2,126));
-        content.addView(hsv,new LinearLayout.LayoutParams(-1,146));
-        TextView note=text("Di chuyển ◀ ▶ để chọn ứng dụng  •  Giữ OK để quản lý",12); note.setAlpha(.62f);
-        content.addView(note,new LinearLayout.LayoutParams(-1,28));
-        if(dock.getChildCount()>0) dock.getChildAt(0).requestFocus();
-        updateDockMagnification();
     }
 
-    // macOS-style magnification wave: the focused icon grows most, with a smooth falloff to its neighbors.
-    private void updateDockMagnification(){
-        if(dock==null) return;
-        int focused=-1;
-        for(int i=0;i<dock.getChildCount();i++) if(dock.getChildAt(i).hasFocus()){focused=i;break;}
-        for(int i=0;i<dock.getChildCount();i++){
-            View item=dock.getChildAt(i);
-            float distance=focused<0?99f:Math.abs(i-focused);
-            float scale;
-            if(distance==0f) scale=1.58f;
-            else if(distance==1f) scale=1.30f;
-            else if(distance==2f) scale=1.12f;
-            else if(distance==3f) scale=1.04f;
-            else scale=1.0f;
-            float lift=(scale-1f)*34f;
-            item.animate().scaleX(scale).scaleY(scale).translationY(-lift)
-                .setDuration(190).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-            Object tag=item.getTag();
-            if(tag instanceof TextView){
-                TextView label=(TextView)tag;
-                label.animate().alpha(i==focused?1f:.55f).setDuration(150).start();
+    private void launch(String pkg) {
+        Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (i != null) try { startActivity(i); } catch (Exception ignored) {}
+    }
+
+    private void openChannel(String name) {
+        Intent i = new Intent("android.intent.action.SEARCH");
+        i.setPackage(JK_PACKAGE);
+        i.putExtra("query", name);
+        i.putExtra("android.intent.extra.TEXT", name);
+        try { startActivity(i); }
+        catch (Exception e) { Toast.makeText(this, "Không mở được JK Tivi. Kiểm tra đã cài ứng dụng.", Toast.LENGTH_LONG).show(); }
+    }
+
+    private void manageApp(AppEntry app) {
+        String[] choices = {"Ẩn khỏi Dock", "Thông tin ứng dụng", "Hủy"};
+        showGlassChoices(app.label, choices, which -> {
+            if (which == 0) {
+                String h = prefs.getString("hidden", "");
+                prefs.edit().putString("hidden", h + "|" + app.pkg + "|").apply();
+                loadApps(); showApps();
+            } else if (which == 1) {
+                Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.pkg));
+                startActivity(i);
             }
-            item.setElevation(i==focused?18f:(distance<=2?8f:2f));
+        });
+    }
+
+    private void showMacMenu() {
+        String[] choices = {"⚙   Cài đặt hệ thống", "⌁   Wi-Fi và mạng", "ᛒ   Bluetooth", "▧   Hình nền", "Đóng"};
+        showGlassChoices("Điều khiển", choices, which -> {
+            try {
+                if (which == 0) startActivity(new Intent(Settings.ACTION_SETTINGS));
+                else if (which == 1) {
+                    if (Build.VERSION.SDK_INT >= 29) startActivity(new Intent(Settings.Panel.ACTION_WIFI));
+                    else startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
+                } else if (which == 2) startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+                else if (which == 3) startActivity(new Intent(Intent.ACTION_SET_WALLPAPER));
+            } catch (Exception e) {
+                Toast.makeText(this, "Thiết lập không được hỗ trợ trên firmware này.", Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private interface ChoiceHandler { void choose(int which); }
+
+    private void showGlassChoices(String title, String[] choices, ChoiceHandler handler) {
+        Dialog dialog = new Dialog(this);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(22,18,22,18);
+        panel.setBackground(glass(218, 28));
+        TextView heading = new TextView(this);
+        heading.setText(title);
+        heading.setTextColor(0xFF182334);
+        heading.setTextSize(19);
+        heading.setTypeface(null, Typeface.BOLD);
+        heading.setGravity(Gravity.CENTER);
+        heading.setPadding(8,8,8,18);
+        panel.addView(heading, new LinearLayout.LayoutParams(-1,-2));
+        for (int i=0; i<choices.length; i++) {
+            final int index=i;
+            TextView row = new TextView(this);
+            row.setText(choices[i]);
+            row.setTextColor(0xFF182334);
+            row.setTextSize(16);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(22,0,18,0);
+            row.setFocusable(true);
+            row.setBackground(glass(90, 15));
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1,54);
+            rp.setMargins(0,4,0,4);
+            panel.addView(row,rp);
+            row.setOnFocusChangeListener((v,f) -> row.setBackground(glass(f?205:90,15)));
+            row.setOnClickListener(v -> { dialog.dismiss(); handler.choose(index); });
         }
-    }
-    private void showChannels(){
-        channelPage=true; content.removeAllViews();
-        TextView title=text("KÊNH TRUYỀN HÌNH",20); title.setTypeface(null,Typeface.BOLD);
-        content.addView(title,new LinearLayout.LayoutParams(-1,48));
-        GridLayout grid=new GridLayout(this); grid.setColumnCount(4);
-        for(String name:demoChannels){
-            TextView card=text(name,18); card.setFocusable(true); card.setBackground(panel(0x663F628C,20)); card.setOnFocusChangeListener((v,f)->{v.animate().scaleX(f?1.1f:1f).scaleY(f?1.1f:1f).setDuration(130).start();});
-            card.setOnClickListener(v->openChannel(name)); GridLayout.LayoutParams lp=new GridLayout.LayoutParams(); lp.width=0; lp.height=104; lp.columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f); lp.setMargins(8,8,8,8); grid.addView(card,lp);
+        dialog.setContentView(panel);
+        Window w = dialog.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawableResource(android.R.color.transparent);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            WindowManager.LayoutParams a = w.getAttributes();
+            a.width = Math.min(getResources().getDisplayMetrics().widthPixels/2, 520);
+            a.height = -2;
+            a.gravity = Gravity.RIGHT | Gravity.CENTER_VERTICAL;
+            a.dimAmount = 0.28f;
+            w.setAttributes(a);
         }
-        content.addView(grid,new LinearLayout.LayoutParams(-1,-2));
-        grid.getChildAt(0).requestFocus();
-    }
-    private void launch(String pkg){
-        Intent i=getPackageManager().getLaunchIntentForPackage(pkg);
-        if(i!=null) try{startActivity(i);}catch(Exception ignored){}
-    }
-    private void openChannel(String name){
-        Intent i=new Intent("android.intent.action.SEARCH");
-        i.setPackage(JK_PACKAGE); i.putExtra("query",name); i.putExtra("android.intent.extra.TEXT",name);
-        try{startActivity(i);}catch(Exception e){Toast.makeText(this,"Không mở được JK Tivi. Kiểm tra đã cài ứng dụng.",Toast.LENGTH_LONG).show();}
-    }
-    private void manageApp(AppEntry a){
-        String[] opts={"Ẩn khỏi Dock","Thông tin ứng dụng","Hủy"};
-        new AlertDialog.Builder(this).setTitle(a.label).setItems(opts,(d,w)->{
-            if(w==0){String h=prefs.getString("hidden","");prefs.edit().putString("hidden",h+"|"+a.pkg+"|").apply();loadApps();showApps();}
-            if(w==1){Intent i=new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+a.pkg));startActivity(i);}
-        }).show();
-    }
-    private void toggleMenu(){
-        String[] opts={"Cài đặt Xiaomi","Wi-Fi / Mạng","Bluetooth","Đổi hình nền","Làm mới ứng dụng"};
-        new AlertDialog.Builder(this).setTitle("Điều khiển").setItems(opts,(d,w)->{
-            try{
-                if(w==0) startActivity(new Intent(Settings.ACTION_SETTINGS));
-                else if(w==1) { if(Build.VERSION.SDK_INT>=29) startActivity(new Intent(Settings.Panel.ACTION_WIFI)); else startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS)); }
-                else if(w==2) { startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); }
-                else if(w==3) startActivity(new Intent(Intent.ACTION_SET_WALLPAPER));
-                else {loadApps();showApps();}
-            }catch(Exception e){Toast.makeText(this,"Thiết lập không được hỗ trợ trên firmware này.",Toast.LENGTH_SHORT).show();}
-        }).show();
-    }
-    @Override public boolean onKeyDown(int key,KeyEvent e){
-        if(key==KeyEvent.KEYCODE_DPAD_UP && !channelPage){showChannels();return true;}
-        if(key==KeyEvent.KEYCODE_DPAD_DOWN && channelPage){showApps();return true;}
-        if(key==KeyEvent.KEYCODE_MENU){toggleMenu();return true;}
-        if(key==KeyEvent.KEYCODE_DPAD_CENTER||key==KeyEvent.KEYCODE_ENTER){
-            if(e.getRepeatCount()==0) e.startTracking();
+        dialog.show();
+        if (w != null) {
+            w.setBackgroundDrawableResource(android.R.color.transparent);
+            w.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels/2,520), -2);
         }
+        if (panel.getChildCount()>1) panel.getChildAt(1).requestFocus();
+    }
+
+    @Override public boolean onKeyDown(int key, KeyEvent e) {
+        if (key==KeyEvent.KEYCODE_DPAD_UP && !channelPage) { showChannels(); return true; }
+        if (key==KeyEvent.KEYCODE_DPAD_DOWN && channelPage) { showApps(); return true; }
+        if (key==KeyEvent.KEYCODE_MENU) { showMacMenu(); return true; }
+        if ((key==KeyEvent.KEYCODE_DPAD_CENTER || key==KeyEvent.KEYCODE_ENTER) && e.getRepeatCount()==0) e.startTracking();
         return super.onKeyDown(key,e);
     }
-    @Override public boolean onKeyLongPress(int key,KeyEvent e){
-        if(key==KeyEvent.KEYCODE_DPAD_CENTER||key==KeyEvent.KEYCODE_ENTER){
-            View f=getCurrentFocus();
-            if(f!=null && f.getParent()==dock){
-                int index=dock.indexOfChild(f); if(index>=0 && index<apps.size()) manageApp(apps.get(index));
-            } else toggleMenu();
+
+    @Override public boolean onKeyLongPress(int key, KeyEvent e) {
+        if (key==KeyEvent.KEYCODE_DPAD_CENTER || key==KeyEvent.KEYCODE_ENTER) {
+            View focused=getCurrentFocus();
+            if (!channelPage && focused!=null) {
+                int index=dock.indexOfChild(focused);
+                if (index>=0 && index<apps.size()) manageApp(apps.get(index));
+            }
             return true;
         }
         return super.onKeyLongPress(key,e);
     }
-    @Override public void onBackPressed(){if(channelPage)showApps();else super.onBackPressed();}
+
+    @Override public void onBackPressed() {
+        if (channelPage) showApps(); else super.onBackPressed();
+    }
 }
