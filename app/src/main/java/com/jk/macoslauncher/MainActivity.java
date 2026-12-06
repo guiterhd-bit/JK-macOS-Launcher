@@ -21,8 +21,8 @@ public class MainActivity extends Activity {
     private boolean channelPage = false;
     private SharedPreferences prefs;
     private final ArrayList<AppEntry> apps = new ArrayList<>();
-    private final String[] channelNames = {"ANTV","QPVN","VTV1","VTV2","VTV3","VTV4","VTV5","VTV6","VTV7","VTV8","VTV9","VTV10"};
-    private final String[] channelDrawables = {"antv","qpvn","vtv1","vtv2","vtv3","vtv4","vtv5","vtv6","vtv7","vtv8","vtv9","vtv10"};
+    private final String[] channelNames = {"VTV1","VTV2","VTV3","VTV4","VTV5","VTV6","VTV7","VTV8","VTV9","VTV10","ANTV","QPVN"};
+    private final String[] channelDrawables = {"vtv1","vtv2","vtv3","vtv4","vtv5","vtv6","vtv7","vtv8","vtv9","vtv10","antv","qpvn"};
 
     private static class AppEntry {
         String label, pkg;
@@ -128,7 +128,7 @@ public class MainActivity extends Activity {
         dock = new LinearLayout(this);
         dock.setOrientation(LinearLayout.HORIZONTAL);
         dock.setGravity(Gravity.CENTER);
-        dock.setPadding(24, 18, 24, 18);
+        dock.setPadding(12, 12, 12, 12);
         dock.setClipChildren(false);
         dock.setClipToPadding(false);
         dock.setBackground(glass(112, 38));
@@ -138,8 +138,11 @@ public class MainActivity extends Activity {
         } else {
             for (AppEntry app : apps) addAppItem(app);
         }
-        dockScroll.addView(dock, new HorizontalScrollView.LayoutParams(-2, 112));
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 124);
+        dockScroll.addView(dock, new HorizontalScrollView.LayoutParams(-2, 88));
+        // Dock window occupies half the screen; its contents remain horizontally scrollable.
+        int dockWidth = Math.max(420, getResources().getDisplayMetrics().widthPixels / 2);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dockWidth, 100);
+        sp.gravity = Gravity.CENTER_HORIZONTAL;
         sp.setMargins(0, 0, 0, 30);
         content.addView(dockScroll, sp);
         if (dock.getChildCount() > 0) dock.getChildAt(0).requestFocus();
@@ -173,14 +176,24 @@ public class MainActivity extends Activity {
         if (id != 0) logo.setImageResource(id);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         logo.setBackground(glass(75, 18));
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(70,70,Gravity.CENTER);
-        lp.setMargins(5,5,5,5);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(104, 58, Gravity.CENTER);
+        lp.setMargins(4, 4, 4, 4);
+        GradientDrawable thumbnailShape = glass(90, 14);
+        logo.setBackground(thumbnailShape);
+        logo.setClipToOutline(true);
+        if (Build.VERSION.SDK_INT >= 21) {
+            logo.setOutlineProvider(new ViewOutlineProvider() {
+                @Override public void getOutline(View view, android.graphics.Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), 14f);
+                }
+            });
+        }
         item.addView(logo, lp);
         item.setTag(logo);
         item.setContentDescription(channelNames[index]);
         item.setOnClickListener(v -> openChannel(channelNames[index]));
         item.setOnFocusChangeListener((v,f) -> updateMagnification());
-        dock.addView(item, new LinearLayout.LayoutParams(88,88));
+        dock.addView(item, new LinearLayout.LayoutParams(116,76));
     }
 
     private void updateMagnification() {
