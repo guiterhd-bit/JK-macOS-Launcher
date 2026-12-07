@@ -18,6 +18,9 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private LinearLayout content, dock;
     private HorizontalScrollView dockScroll;
+    private TextView clockView;
+    private final Handler clockHandler = new Handler(Looper.getMainLooper());
+    private final Runnable clockTick = new Runnable() { public void run() { updateClock(); clockHandler.postDelayed(this, 1000); } };
     private boolean channelPage = false;
     private SharedPreferences prefs;
     private final ArrayList<AppEntry> apps = new ArrayList<>();
@@ -78,6 +81,19 @@ public class MainActivity extends Activity {
         mp.setMargins(0, 22, 28, 0);
         root.addView(menu, mp);
         menu.setOnClickListener(v -> showMacMenu());
+
+        // Đồng hồ cố định ở chính giữa mép trên màn hình.
+        clockView = new TextView(this);
+        clockView.setTextColor(Color.WHITE);
+        clockView.setTextSize(30);
+        clockView.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        clockView.setGravity(Gravity.CENTER);
+        clockView.setShadowLayer(8f, 0f, 2f, 0x99000000);
+        FrameLayout.LayoutParams clockParams = new FrameLayout.LayoutParams(-2, 58, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        clockParams.topMargin = 14;
+        root.addView(clockView, clockParams);
+        updateClock();
+        clockHandler.post(clockTick);
         setContentView(root);
     }
 
@@ -120,7 +136,7 @@ public class MainActivity extends Activity {
 
         dockScroll = new HorizontalScrollView(this);
         dockScroll.setHorizontalScrollBarEnabled(false);
-        dockScroll.setFillViewport(true);
+        dockScroll.setFillViewport(false);
         dockScroll.setClipChildren(false);
         dockScroll.setClipToPadding(false);
         dockScroll.setFocusable(false);
@@ -128,7 +144,7 @@ public class MainActivity extends Activity {
         dock = new LinearLayout(this);
         dock.setOrientation(LinearLayout.HORIZONTAL);
         dock.setGravity(Gravity.CENTER);
-        dock.setPadding(12, 12, 12, 12);
+        dock.setPadding(18, 14, 18, 14);
         dock.setClipChildren(false);
         dock.setClipToPadding(false);
         dock.setBackground(glass(112, 38));
@@ -138,10 +154,9 @@ public class MainActivity extends Activity {
         } else {
             for (AppEntry app : apps) addAppItem(app);
         }
-        dockScroll.addView(dock, new HorizontalScrollView.LayoutParams(-2, 88));
-        // Dock window occupies half the screen; its contents remain horizontally scrollable.
-        int dockWidth = Math.max(420, getResources().getDisplayMetrics().widthPixels / 2);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dockWidth, 100);
+        dockScroll.addView(dock, new HorizontalScrollView.LayoutParams(-2, 104));
+        int dockWidth = Math.max(520, (int)(getResources().getDisplayMetrics().widthPixels * 0.52f));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dockWidth, 116);
         sp.gravity = Gravity.CENTER_HORIZONTAL;
         sp.setMargins(0, 0, 0, 30);
         content.addView(dockScroll, sp);
@@ -156,15 +171,17 @@ public class MainActivity extends Activity {
         item.setClipChildren(false);
         ImageView icon = new ImageView(this);
         icon.setImageDrawable(app.icon);
-        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(66,66,Gravity.CENTER);
+        icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        icon.setBackground(glass(120, 14));
+        icon.setClipToOutline(true);
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(92,58,Gravity.CENTER);
         item.addView(icon, ip);
         item.setTag(icon);
         item.setContentDescription(app.label);
         item.setOnClickListener(v -> launch(app.pkg));
         item.setOnLongClickListener(v -> { manageApp(app); return true; });
         item.setOnFocusChangeListener((v, f) -> updateMagnification());
-        dock.addView(item, new LinearLayout.LayoutParams(88,88));
+        dock.addView(item, new LinearLayout.LayoutParams(112,76));
     }
 
     private void addChannelItem(int index) {
@@ -174,26 +191,17 @@ public class MainActivity extends Activity {
         ImageView logo = new ImageView(this);
         int id = getResources().getIdentifier(channelDrawables[index], "drawable", getPackageName());
         if (id != 0) logo.setImageResource(id);
-        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        logo.setBackground(glass(75, 18));
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(104, 58, Gravity.CENTER);
-        lp.setMargins(4, 4, 4, 4);
-        GradientDrawable thumbnailShape = glass(90, 14);
-        logo.setBackground(thumbnailShape);
+        logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        logo.setBackground(glass(75, 14));
         logo.setClipToOutline(true);
-        if (Build.VERSION.SDK_INT >= 21) {
-            logo.setOutlineProvider(new ViewOutlineProvider() {
-                @Override public void getOutline(View view, android.graphics.Outline outline) {
-                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), 14f);
-                }
-            });
-        }
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(92,58,Gravity.CENTER);
+        lp.setMargins(3,3,3,3);
         item.addView(logo, lp);
         item.setTag(logo);
         item.setContentDescription(channelNames[index]);
         item.setOnClickListener(v -> openChannel(channelNames[index]));
         item.setOnFocusChangeListener((v,f) -> updateMagnification());
-        dock.addView(item, new LinearLayout.LayoutParams(116,76));
+        dock.addView(item, new LinearLayout.LayoutParams(112,76));
     }
 
     private void updateMagnification() {
@@ -207,11 +215,19 @@ public class MainActivity extends Activity {
             item.animate().scaleX(scale).scaleY(scale).translationY(-(scale-1f)*22f)
                 .setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
             item.setElevation(dist==0 ? 24f : dist<=2 ? 10f : 2f);
-            if (dist==0 && dockScroll!=null) dockScroll.post(() -> {
-                int x = item.getLeft() - (dockScroll.getWidth()-item.getWidth())/2;
-                dockScroll.smoothScrollTo(Math.max(0,x),0);
-            });
+
         }
+    }
+
+    private void updateClock() {
+        if (clockView == null) return;
+        java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault());
+        clockView.setText(fmt.format(new java.util.Date()));
+    }
+
+    @Override protected void onDestroy() {
+        clockHandler.removeCallbacks(clockTick);
+        super.onDestroy();
     }
 
     private void launch(String pkg) {
